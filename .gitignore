@@ -1,0 +1,21 @@
+# Build outputs
+*.o
+*.obj
+*.exe
+*.bc
+*.ll
+*.gcno
+*.gcda
+bzip2
+bzip2-*
+!bzip2.c
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json
