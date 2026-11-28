@@ -1,0 +1,25 @@
+SWE 326 - Compression Fuzzing Campaign
+
+Target program: bzip2.c
+Functionality: Compression
+Fuzzing tool: AFL++ 4.33c
+
+Compilation:
+afl-clang-fast -O0 -g bzip2.c -o bzip2_afl
+
+Official fuzzing command:
+afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
+
+Results:
+Runtime: 90000 seconds (25 hours)
+Executions: 25105223
+Final corpus: 956
+Stability: 100.00%
+Saved crashes: 0
+Saved hangs: 0
+
+The archive compression_25h_results.tar.gz contains
+the AFL++ default output directory, including queue,
+crashes, hangs, fuzzer_stats, and progress files.
+
+The campaign_seeds directory contains the original inputs.

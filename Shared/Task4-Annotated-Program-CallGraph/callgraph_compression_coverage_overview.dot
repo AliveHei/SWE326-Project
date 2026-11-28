@@ -1,0 +1,43 @@
+digraph "SWE326_Task4_Compression_Overview" {
+    graph [rankdir=LR, fontname="Helvetica", fontsize=19, labelloc=t,
+           label="Compression call graph overview | 956 AFL++ corpus inputs\nGreen = executed; red = zero hits; gray = unmeasured\nArrows = static possible calls (not dynamically measured)",
+           nodesep=0.35, ranksep=0.75];
+    node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11];
+    edge [color="#929CAA", penwidth=1.1, arrowsize=0.7];
+    Node0x6220e178e5c0 [label="BZ2_blockSort\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e178d6f0 [label="mainSort\n555 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e259f8d0 [label="BZ2_compressBlock\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e2593000 [label="BZ2_decompress\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=1.0];
+    Node0x6220e2580bf0 [label="BZ2_bzCompress\n4,325 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e2582d50 [label="handle_compress\n4,325 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e256da50 [label="BZ2_bzDecompress\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=1.0];
+    Node0x6220e25745b0 [label="BZ2_bzWriteOpen\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e255ae70 [label="BZ2_bzWrite\n3,349 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=2.5];
+    Node0x6220e255f290 [label="BZ2_bzWriteClose\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=1.0];
+    Node0x6220e2560420 [label="BZ2_bzWriteClose64\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e2561da0 [label="BZ2_bzReadOpen\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=1.0];
+    Node0x6220e25663c0 [label="BZ2_bzRead\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=1.0];
+    Node0x6220e250f750 [label="main\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e24d5e50 [label="compress\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e24dbf80 [label="uncompress\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=1.0];
+    Node0x6220e246b260 [label="compressStream\n956 hits",fillcolor="#D9F3E2",color="#258251",fontcolor="#133E2B",penwidth=1.0];
+    Node0x6220e24615b0 [label="uncompressStream\n0 hits",fillcolor="#FFE4E1",color="#BD423D",fontcolor="#6B1E1A",penwidth=2.5];
+    Node0x6220e178e5c0 -> Node0x6220e178d6f0;
+    Node0x6220e259f8d0 -> Node0x6220e178e5c0;
+    Node0x6220e2580bf0 -> Node0x6220e2582d50;
+    Node0x6220e2582d50 -> Node0x6220e259f8d0;
+    Node0x6220e256da50 -> Node0x6220e2593000;
+    Node0x6220e255ae70 -> Node0x6220e2580bf0;
+    Node0x6220e255f290 -> Node0x6220e2560420;
+    Node0x6220e2560420 -> Node0x6220e2580bf0;
+    Node0x6220e25663c0 -> Node0x6220e256da50;
+    Node0x6220e250f750 -> Node0x6220e24dbf80;
+    Node0x6220e250f750 -> Node0x6220e24d5e50;
+    Node0x6220e24d5e50 -> Node0x6220e246b260;
+    Node0x6220e24dbf80 -> Node0x6220e24615b0;
+    Node0x6220e246b260 -> Node0x6220e25745b0;
+    Node0x6220e246b260 -> Node0x6220e255ae70;
+    Node0x6220e246b260 -> Node0x6220e2560420;
+    Node0x6220e24615b0 -> Node0x6220e2561da0;
+    Node0x6220e24615b0 -> Node0x6220e25663c0;
+}

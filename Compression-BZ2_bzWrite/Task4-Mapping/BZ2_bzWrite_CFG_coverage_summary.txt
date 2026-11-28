@@ -1,0 +1,15 @@
+BZ2_bzWrite coverage mapping (compression campaign)
+Inputs replayed: 956 AFL++ corpus files
+Function entry hits: 3349
+Source-line coverage: 16/26 = 61.5%
+GCC branch-record coverage: 13/54 = 24.1%
+LLVM CFG basic blocks: 54 (observed 20, unobserved 34)
+LLVM CFG edges: 80 (inferred observed 19, inferred unobserved 61)
+
+Method: Matched the original LLVM basic-block names and edges with the
+normal execution route established by source-code line counts, GCC BRDA
+counts, and analysis of bzip2.c, including the expanded BZ_SETERR macro.
+The edge classifications are inferred from these sources; GCC BRDA IDs
+are NOT direct identifiers for the LLVM CFG edges.  This mapping is for
+the measured compression campaign and does not imply unreachable code.
+The original Task 1 CFG and Task 3 LCOV reports were not modified.
