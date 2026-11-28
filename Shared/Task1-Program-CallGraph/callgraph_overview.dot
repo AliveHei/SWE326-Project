@@ -1,0 +1,17 @@
+strict digraph Overview {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  graph [ranksep=1.0, nodesep=0.5];
+  "BZ2_bzCompress" -> "handle_compress";
+  "BZ2_bzDecompress" -> "BZ2_decompress";
+  "BZ2_bzRead" -> "BZ2_bzDecompress";
+  "BZ2_bzWrite" -> "BZ2_bzCompress";
+  "compress" -> "compressStream";
+  "compressStream" -> "BZ2_bzWrite";
+  "compressStream" -> "BZ2_bzWriteOpen";
+  "main" -> "compress";
+  "main" -> "uncompress";
+  "uncompress" -> "uncompressStream";
+  "uncompressStream" -> "BZ2_bzRead";
+  "uncompressStream" -> "BZ2_bzReadOpen";
+}

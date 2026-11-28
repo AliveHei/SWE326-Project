@@ -1,0 +1,15 @@
+Task 4 | Compression call-graph coverage (956 AFL++ corpus inputs)
+Source: /home/abdulmajeed/SWE326/task4/graphs/bzip2.ll.callgraph.dot
+Function coverage: /home/abdulmajeed/SWE326/task4/compression/compression_branches.info
+
+Measured functions: 47/106 executed
+LLVM original call-graph nodes: 146
+  Green (measured executed): 47
+  Red (measured zero hits): 59
+  Gray (not measured): 40
+LLVM original edges preserved: 322
+Edges represent *possible calls* in the LLVM static call graph.
+FNA source coverage does NOT prove which call edges executed.
+These colors are for the compression campaign only; they do NOT
+represent whether a function executed during decompression.
+The original Task 1 call graph and LCOV results were not changed.

@@ -1,0 +1,18 @@
+SWE 326 - Compression Source-Based Coverage
+
+Tool: afl-cov-fast, GCC, LCOV
+Test cases replayed: 956
+
+Whole-program line coverage:
+1198 / 2747 = 43.6%
+
+Whole-program function coverage:
+47 / 106 = 44.3%
+
+BZ2_bzWrite line coverage:
+16 / 26 = 61.5%
+
+BZ2_bzWrite entry executions:
+3349
+
+Coverage functionality: Compression (-z -c)
