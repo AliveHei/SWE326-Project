@@ -87,10 +87,7 @@ afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
 ```
 
 
-
-<details>
-<summary>Show the complete fuzzer_stats file</summary>
-
+**Compression fuzzer_stats file:**
 ```text
 start_time        : 1795180216
 last_update       : 1795270216
