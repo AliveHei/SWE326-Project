@@ -75,9 +75,8 @@ We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 
 **Notable observations:**
 
-- AFL++ completed **25,105,223 executions** and retained **956 corpus inputs** for further testing.
+- AFL++ completed **25,105,223 executions** and retained **956 corpus inputs**.
 - The campaign completed **113 cycles** with **100% reported stability**.
-- AFL++ reported **29.53% bitmap coverage**; this is not the same metric as source-line coverage.
 - **No crashes or hangs were saved** during the 25-hour campaign. This does not establish that the program is bug-free.
 
 **Original AFL++ command:**
