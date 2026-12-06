@@ -168,11 +168,19 @@ The 956 saved corpus inputs were reused for the source-coverage replay in Task 3
 
 We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumented build of bzip2. LCOV and genhtml were used to generate the source coverage report.
 
+**Overall LCOV coverage report:**
+
+![Overall LCOV Coverage](Compression-BZ2_bzWrite/Task3-Coverage/overall_coverage.png)
+
 | Coverage metric | Covered / Total | Percentage |
 |---|---:|---:|
 | Overall source lines | 1,198 / 2,747 | 43.6% |
 | Overall functions | 47 / 106 | 44.3% |
 | `BZ2_bzWrite` source lines | 16 / 26 | 61.5% |
+
+**Source-level coverage of BZ2_bzWrite:**
+
+![BZ2_bzWrite Coverage](Compression-BZ2_bzWrite/Task3-Coverage/BZ2_bzWrite_coverage.png)
 
 **Key observations:**
 
@@ -180,7 +188,7 @@ We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumente
 - The `fwrite()` path at source lines 4397–4401 recorded zero hits.
 - These uncovered lines identify a testing gap that we discuss in Task 4.
 
-**Evidence:**
+**Artifacts:**
 
 - [LCOV HTML coverage report](Compression-BZ2_bzWrite/Task3-Coverage/web/index.html)
 - [Annotated bzip2 source code](Compression-BZ2_bzWrite/Task3-Coverage/web/compression/bzip2.c.gcov.html)
