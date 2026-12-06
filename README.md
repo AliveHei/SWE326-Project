@@ -86,7 +86,7 @@ We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
 ```
 
-AFL++ `fuzzer_stats`:**
+
 
 <details>
 <summary>Show the complete fuzzer_stats file</summary>
