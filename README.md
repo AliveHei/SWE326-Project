@@ -62,6 +62,8 @@ dot -Tpdf BZ2_bzWrite_CFG_labeled.dot -o BZ2_bzWrite_CFG_labeled.pdf
 
 We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 
+![Final AFL++ Compression Dashboard](Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png)
+
 | Campaign metric | Result |
 |---|---:|
 | Duration | 25 hours |
@@ -71,13 +73,79 @@ We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 | Saved crashes | 0 |
 | Saved hangs | 0 |
 
+**Notable observations:**
+
+- AFL++ completed **25,105,223 executions** and retained **956 corpus inputs** for further testing.
+- The campaign completed **113 cycles** with **100% reported stability**.
+- AFL++ reported **29.53% bitmap coverage**; this is not the same metric as source-line coverage.
+- **No crashes or hangs were saved** during the 25-hour campaign. This does not establish that the program is bug-free.
+
 **Original AFL++ command:**
 
 ```bash
 afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
 ```
 
-**Evidence:**
+**Original AFL++ `fuzzer_stats`:**
+
+<details>
+<summary>Show the complete fuzzer_stats file</summary>
+
+```text
+start_time        : 1795180216
+last_update       : 1795270216
+run_time          : 90000
+fuzzer_pid        : 151988
+cycles_done       : 113
+cycles_wo_finds   : 14
+time_wo_finds     : 27399
+fuzz_time         : 84512
+calibration_time  : 25
+cmplog_time       : 0
+sync_time         : 0
+trim_time         : 5462
+execs_done        : 25105223
+execs_per_sec     : 278.95
+execs_ps_last_min : 238.10
+corpus_count      : 956
+corpus_favored    : 11
+corpus_found      : 952
+corpus_imported   : 0
+corpus_variable   : 0
+max_depth         : 14
+cur_item          : 641
+pending_favs      : 0
+pending_total     : 0
+stability         : 100.00%
+bitmap_cvg        : 29.53%
+saved_crashes     : 0
+saved_hangs       : 0
+total_tmout       : 281304
+last_find         : 1795256116
+last_crash        : 0
+last_hang         : 0
+execs_since_crash : 25105223
+exec_timeout      : 20
+slowest_exec_ms   : 0
+peak_rss_mb       : 0
+cpu_affinity      : 0
+edges_found       : 583
+total_edges       : 1974
+var_byte_count    : 0
+havoc_expansion   : 5
+auto_dict_entries : 0
+testcache_size    : 13680931
+testcache_count   : 956
+testcache_evict   : 0
+afl_banner        : ./bzip2_afl
+afl_version       : ++4.33c
+target_mode       : shmem_testcase default
+command_line      : afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
+```
+
+</details>
+
+**Artifacts:**
 
 - [Final AFL++ dashboard](Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png)
 - [Original fuzzer_stats](Compression-BZ2_bzWrite/Task2-Fuzzing/fuzzer_stats)
