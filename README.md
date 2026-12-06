@@ -13,21 +13,11 @@ This repository contains our LLVM graph analysis, AFL++ fuzzing campaigns, sourc
 - **146 functions** and **322 static call edges**.
 - Each edge represents a possible function call, not necessarily a call executed during testing.
 
-**Artifacts:** [Full Call Graph (PDF)](Shared/Task1-Program-CallGraph/callgraph.pdf) | [Original LLVM DOT](Shared/Task1-Program-CallGraph/bzip2.ll.callgraph.dot) | [SVG](Shared/Task1-Program-CallGraph/callgraph.svg)
+![Whole-Program Call Graph](Shared/Task1-Program-CallGraph/callgraph.svg)
 
-### Compression CFG — `BZ2_bzWrite`
+**Artifacts:** [Full PDF](Shared/Task1-Program-CallGraph/callgraph.pdf) | [Original LLVM DOT](Shared/Task1-Program-CallGraph/bzip2.ll.callgraph.dot) | [SVG](Shared/Task1-Program-CallGraph/callgraph.svg)
 
-- **54 basic blocks** and **80 control-flow edges**.
-- The graph retains LLVM instructions and C source-line annotations.
-- **T** and **F** indicate true and false branch successors.
-
-**Artifacts:** [Compression CFG (PDF)](Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.pdf) | [DOT](Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.dot)
-
-### Decompression CFG — `uncompressStream`
-
-*Pending teammate's final graph.*
-
-### LLVM Graph Generation
+**Generation commands:**
 
 ```bash
 clang -O0 -g -S -emit-llvm \
@@ -35,13 +25,37 @@ clang -O0 -g -S -emit-llvm \
   bzip2.c -o bzip2.ll
 
 opt -passes=dot-callgraph -disable-output bzip2.ll
-opt -passes=dot-cfg -disable-output bzip2.ll
+
+dot -Tsvg bzip2.ll.callgraph.dot -o callgraph.svg
+dot -Tpdf bzip2.ll.callgraph.dot -o callgraph.pdf
 ```
 
-Graphviz was used to convert DOT graphs to PDF/SVG. Source-line annotations were added to the original LLVM CFG for readability.
+### Compression CFG — `BZ2_bzWrite`
+
+- **54 basic blocks** and **80 control-flow edges**.
+- Original LLVM instructions are preserved with C source-line annotations.
+- **T** and **F** indicate the true and false successors of conditional branches.
+
+![BZ2_bzWrite Control Flow Graph](Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.svg)
+
+**Artifacts:** [Full PDF](Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.pdf) | [DOT](Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.dot) | [SVG](Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.svg)
+
+**Generation commands:**
+
+```bash
+opt -passes=dot-cfg -disable-output bzip2.ll
+
+# Add C source-line annotations to the original LLVM CFG DOT.
+
+dot -Tsvg BZ2_bzWrite_CFG_labeled.dot -o BZ2_bzWrite_CFG_labeled.svg
+dot -Tpdf BZ2_bzWrite_CFG_labeled.dot -o BZ2_bzWrite_CFG_labeled.pdf
+```
+
+### Decompression CFG — `uncompressStream`
+
+*Pending teammate's final graph.*
 
 ---
-
 ## Task 2 — AFL++ Fuzzing
 
 ### Compression — `BZ2_bzWrite`
