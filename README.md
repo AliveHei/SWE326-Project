@@ -58,7 +58,7 @@ dot -Tpdf BZ2_bzWrite_CFG_labeled.dot -o BZ2_bzWrite_CFG_labeled.pdf
 ---
 ## Task 2 — AFL++ Fuzzing
 
-### Compression — `BZ2_bzWrite`
+### Compression
 
 We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 
@@ -86,7 +86,7 @@ We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
 ```
 
-**Original AFL++ `fuzzer_stats`:**
+AFL++ `fuzzer_stats`:**
 
 <details>
 <summary>Show the complete fuzzer_stats file</summary>
@@ -156,7 +156,7 @@ command_line      : afl-fuzz -i campaign_seeds -o official_results -V 90000 -- .
 
 The 956 saved corpus inputs were reused for the source-coverage replay in Task 3. No crashes or hangs were saved by AFL++ during this campaign.
 
-### Decompression — `uncompressStream`
+### Decompression
 
 *Pending teammate's final fuzzing results.*
 
