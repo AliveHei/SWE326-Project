@@ -58,7 +58,7 @@ dot -Tpdf BZ2_bzWrite_CFG_labeled.dot -o BZ2_bzWrite_CFG_labeled.pdf
 ---
 ## Task 2 — AFL++ Fuzzing
 
-### Compression — `BZ2_bzWrite`
+### Compression
 
 We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 
@@ -85,11 +85,8 @@ We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
 ```
 
-**Original AFL++ `fuzzer_stats`:**
 
-<details>
-<summary>Show the complete fuzzer_stats file</summary>
-
+**Compression fuzzer_stats file:**
 ```text
 start_time        : 1795180216
 last_update       : 1795270216
@@ -155,7 +152,7 @@ command_line      : afl-fuzz -i campaign_seeds -o official_results -V 90000 -- .
 
 The 956 saved corpus inputs were reused for the source-coverage replay in Task 3. No crashes or hangs were saved by AFL++ during this campaign.
 
-### Decompression — `uncompressStream`
+### Decompression
 
 *Pending teammate's final fuzzing results.*
 
@@ -167,11 +164,19 @@ The 956 saved corpus inputs were reused for the source-coverage replay in Task 3
 
 We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumented build of bzip2. LCOV and genhtml were used to generate the source coverage report.
 
+**Overall LCOV coverage report:**
+
+![Overall LCOV Coverage](Compression-BZ2_bzWrite/Task3-Coverage/overall_coverage.png)
+
 | Coverage metric | Covered / Total | Percentage |
 |---|---:|---:|
 | Overall source lines | 1,198 / 2,747 | 43.6% |
 | Overall functions | 47 / 106 | 44.3% |
 | `BZ2_bzWrite` source lines | 16 / 26 | 61.5% |
+
+**Source-level coverage of BZ2_bzWrite:**
+
+![BZ2_bzWrite Coverage](Compression-BZ2_bzWrite/Task3-Coverage/BZ2_bzWrite_coverage.png)
 
 **Key observations:**
 
@@ -179,7 +184,7 @@ We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumente
 - The `fwrite()` path at source lines 4397–4401 recorded zero hits.
 - These uncovered lines identify a testing gap that we discuss in Task 4.
 
-**Evidence:**
+**Artifacts:**
 
 - [LCOV HTML coverage report](Compression-BZ2_bzWrite/Task3-Coverage/web/index.html)
 - [Annotated bzip2 source code](Compression-BZ2_bzWrite/Task3-Coverage/web/compression/bzip2.c.gcov.html)
@@ -198,9 +203,13 @@ We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumente
 
 ## Task 4 — Coverage Mapping and Analysis
 
-### Compression — Annotated Whole-Program Call Graph
+We mapped the coverage results from Task 3 onto the original LLVM graphs from Task 1.
 
-The original whole-program call graph was annotated using function execution counts from the compression coverage replay.
+### 1. Whole-Program Call Graph — Compression Coverage
+
+The original whole-program call graph was annotated using function execution counts obtained from the compression coverage replay.
+
+![Compression Coverage-Mapped Call Graph](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.svg)
 
 | Function classification | Count |
 |---|---:|
@@ -209,19 +218,30 @@ The original whole-program call graph was annotated using function execution cou
 | Gray — unmeasured | 40 |
 | Total functions | 146 |
 
-The graph retains all 322 original static call edges. These edges represent possible calls, **not directly measured call executions**.
+**Notable observations:**
 
-**Evidence:**
+- The graph preserves all **146 functions and 322 static call edges**.
+- `compressStream`, `BZ2_bzWrite`, and `BZ2_bzCompress` were executed during compression coverage replay.
+- `uncompressStream` recorded zero entries because this replay targeted compression.
+- Green and red function classifications come from measured function execution counts. The call graph edges represent possible calls, not directly measured call executions.
 
-- [Full annotated call graph (PDF)](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.pdf)
-- [Annotated call graph overview (PDF)](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_overview.pdf)
-- [Full annotated call graph (DOT)](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.dot)
-- [Function execution counts (CSV)](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_function_counts.csv)
-- [Call graph coverage summary](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_summary.txt)
+**Artifacts:** [Full PDF](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.pdf) | [SVG](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.svg) | [DOT](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.dot) | [Overview PDF](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_overview.pdf) | [Function counts CSV](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_function_counts.csv) | [Summary](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_summary.txt)
 
-### Compression — Annotated `BZ2_bzWrite` CFG
+**Graph rendering commands:**
 
-We mapped source-level coverage evidence onto the original LLVM control flow graph, preserving its basic blocks, instructions, and control-flow edges.
+```bash
+dot -Tsvg Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.dot \
+  -o Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.svg
+
+dot -Tpdf Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.dot \
+  -o Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.pdf
+```
+
+### 2. `BZ2_bzWrite` CFG — Compression Coverage
+
+We mapped source-level coverage information onto the original LLVM CFG, preserving its 54 basic blocks, 80 edges, and LLVM instructions.
+
+![Compression Coverage-Mapped CFG](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.svg)
 
 | Classification | Basic blocks | CFG edges |
 |---|---:|---:|
@@ -229,22 +249,31 @@ We mapped source-level coverage evidence onto the original LLVM control flow gra
 | Not observed / inferred not observed | 34 | 61 |
 | Total | 54 | 80 |
 
-**Interpretation:**
+**Notable observations:**
 
-- Green marks blocks and edges classified as covered.
-- Red marks blocks and edges classified as not observed.
-- LLVM CFG edge coverage was **inferred from C source-line hits and GCC branch coverage**, not measured directly at the LLVM edge level.
-- The `fwrite()` path at source lines 4397–4401 received zero hits during the compression coverage replay.
-- A path that was not observed is not necessarily unreachable.
+- Green represents covered blocks and edges classified as covered; red represents paths not observed during testing.
+- LLVM CFG edge coverage was **inferred from C source-line hits and GCC branch data**, rather than directly measured at the LLVM edge level.
+- The `fwrite()` path around source lines **4397–4401** received zero hits during compression coverage replay.
+- Uncovered paths are potential targets for additional testing. Not observed does not necessarily mean unreachable.
 
-**Evidence:**
+**Artifacts:** [Full PDF](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.pdf) | [SVG](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.svg) | [DOT](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot) | [Mapping summary](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage_summary.txt)
 
-- [Annotated compression CFG (PDF)](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.pdf)
-- [Annotated compression CFG (DOT)](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot)
-- [CFG coverage mapping summary](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage_summary.txt)
+**Graph rendering commands:**
 
-### Decompression — Coverage Mapping
+```bash
+dot -Tsvg Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot \
+  -o Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.svg
 
-*Pending teammate's annotated call graph and `uncompressStream` CFG.*
+dot -Tpdf Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot \
+  -o Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.pdf
+```
+
+### 3. Whole-Program Call Graph — Decompression Coverage
+
+*Pending teammate's decompression coverage results and annotated call graph.*
+
+### 4. `uncompressStream` CFG — Decompression Coverage
+
+*Pending teammate's decompression coverage results and annotated CFG.*
 
 ---
