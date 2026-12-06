@@ -193,8 +193,7 @@ We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumente
 - [Coverage summary](Compression-BZ2_bzWrite/Task3-Coverage/coverage_summary.txt)
 - [LCOV trace data](Compression-BZ2_bzWrite/Task3-Coverage/trace.lcov_total)
 
-**Live demonstration:** Open `Compression-BZ2_bzWrite/Task3-Coverage/web/index.html` locally in a browser to navigate the HTML report and inspect covered and uncovered source lines.
-
+  
 ### Decompression — `uncompressStream`
 
 *Pending teammate's final coverage report.*
