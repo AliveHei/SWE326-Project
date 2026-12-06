@@ -199,7 +199,7 @@ afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
 
 ### Compression — `BZ2_bzWrite`
 
-We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumented build of bzip2. LCOV and genhtml were used to generate the source coverage report.
+We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumented build of bzip2. We used afl-cov-fast, LCOV, and genhtml to collect source-level coverage and generate the HTML report.
 
 **Overall LCOV coverage report:**
 
@@ -210,16 +210,37 @@ We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumente
 | Overall source lines | 1,198 / 2,747 | 43.6% |
 | Overall functions | 47 / 106 | 44.3% |
 | `BZ2_bzWrite` source lines | 16 / 26 | 61.5% |
+| `BZ2_bzWrite` GCC branch records | 13 / 54 | 24.1% |
 
 **Source-level coverage of BZ2_bzWrite:**
 
 ![BZ2_bzWrite Coverage](Compression-BZ2_bzWrite/Task3-Coverage/BZ2_bzWrite_coverage.png)
 
-**Key observations:**
+**Notable observations:**
 
-- `BZ2_bzWrite` was entered 3,349 times during coverage replay.
-- The `fwrite()` path at source lines 4397–4401 recorded zero hits.
-- These uncovered lines identify a testing gap that we discuss in Task 4.
+- The target function achieved **61.5% line coverage**, compared with 43.6% overall program line coverage.
+- Lower overall coverage is expected because the campaign targeted compression rather than all bzip2 functionalities.
+- `BZ2_bzWrite` was entered **3,349 times** across the 956 replayed corpus inputs.
+- The `fwrite()` path at source lines **4397–4401** recorded zero hits, despite the repeated execution of the target function.
+- Line coverage does not guarantee branch or path coverage.
+- These uncovered lines identify a testing gap that we investigate in Task 4.
+
+**Coverage generation commands:**
+
+```bash
+gcc -O0 -g --coverage bzip2.c -o bzip2_cov
+
+python3 ~/SWE326/tools/afl-cov-fast/afl-cov-fast.py \
+  -m gcc -c "$PWD" \
+  -d "$HOME/SWE326/task2/compression/official_results/default" \
+  -o "$PWD/coverage_results" \
+  -e "$PWD/bzip2_cov -z -c" -l INFO
+
+genhtml --prefix "$PWD" --legend --function-coverage \
+  --ignore-errors source \
+  coverage_results/lcov/trace.lcov_total \
+  --output-directory coverage_results/web
+```
 
 **Artifacts:**
 
@@ -230,20 +251,22 @@ We replayed the 956 saved AFL++ corpus inputs against a GCC coverage-instrumente
 - [Coverage summary](Compression-BZ2_bzWrite/Task3-Coverage/coverage_summary.txt)
 - [LCOV trace data](Compression-BZ2_bzWrite/Task3-Coverage/trace.lcov_total)
 
-  
+**Live demonstration:** The interactive LCOV HTML report is opened locally in a separate browser tab.
+
 ### Decompression — `uncompressStream`
 
 *Pending teammate's final coverage report.*
 
 ---
 
+
 ## Task 4 — Coverage Mapping and Analysis
 
-We mapped the coverage results from Task 3 onto the original LLVM graphs from Task 1.
+We mapped the coverage results from Task 3 onto the original LLVM graphs from Task 1, preserving their original structure.
 
 ### 1. Whole-Program Call Graph — Compression Coverage
 
-The original whole-program call graph was annotated using function execution counts obtained from the compression coverage replay.
+The original whole-program call graph was annotated using function execution counts obtained from the LCOV coverage data.
 
 ![Compression Coverage-Mapped Call Graph](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.svg)
 
@@ -256,10 +279,12 @@ The original whole-program call graph was annotated using function execution cou
 
 **Notable observations:**
 
-- The graph preserves all **146 functions and 322 static call edges**.
-- `compressStream`, `BZ2_bzWrite`, and `BZ2_bzCompress` were executed during compression coverage replay.
-- `uncompressStream` recorded zero entries because this replay targeted compression.
-- Green and red function classifications come from measured function execution counts. The call graph edges represent possible calls, not directly measured call executions.
+- The graph preserves all **146 functions and 322 static call edges** from Task 1.
+- Compression-related functions such as `compressStream`, `BZ2_bzWrite`, and `BZ2_bzCompress` were executed.
+- `uncompressStream` recorded zero entries, reflecting the compression-specific scope of this campaign.
+- Of the 106 measured functions, 47 were executed, corresponding to the **44.3% function coverage** reported in Task 3.
+- Gray functions are unmeasured, not necessarily uncovered or unreachable.
+- The call graph edges represent possible function calls, not directly measured call executions.
 
 **Artifacts:** [Full PDF](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.pdf) | [SVG](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.svg) | [DOT](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.dot) | [Overview PDF](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_overview.pdf) | [Function counts CSV](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_function_counts.csv) | [Summary](Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_summary.txt)
 
@@ -277,6 +302,12 @@ dot -Tpdf Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_cov
 
 We mapped source-level coverage information onto the original LLVM CFG, preserving its 54 basic blocks, 80 edges, and LLVM instructions.
 
+**Coverage mapping methodology:**
+
+- LLVM debug metadata (`!dbg` and `!DILocation`) was used to associate LLVM instructions with their original C source lines.
+- LCOV source-line execution counts were used to classify basic blocks.
+- GCC branch coverage and source-line hits were used to infer LLVM edge coverage.
+
 ![Compression Coverage-Mapped CFG](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.svg)
 
 | Classification | Basic blocks | CFG edges |
@@ -284,15 +315,24 @@ We mapped source-level coverage information onto the original LLVM CFG, preservi
 | Covered / inferred covered | 20 | 19 |
 | Not observed / inferred not observed | 34 | 61 |
 | Total | 54 | 80 |
+| Estimated coverage | 37.0% | 23.75% |
 
 **Notable observations:**
 
-- Green represents covered blocks and edges classified as covered; red represents paths not observed during testing.
-- LLVM CFG edge coverage was **inferred from C source-line hits and GCC branch data**, rather than directly measured at the LLVM edge level.
-- The `fwrite()` path around source lines **4397–4401** received zero hits during compression coverage replay.
-- Uncovered paths are potential targets for additional testing. Not observed does not necessarily mean unreachable.
+- Green represents elements classified as covered, while red represents elements classified as not observed.
+- Despite achieving **61.5% source-line coverage**, only 19 of the 80 LLVM CFG edges were classified as covered.
+- Despite 3,349 entries into `BZ2_bzWrite`, the `fwrite()` path at source lines **4397–4401** remained uncovered.
+- The following condition was evaluated, but its true branch was not exercised during the coverage replay:
 
-**Artifacts:** [Full PDF](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.pdf) | [SVG](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.svg) | [DOT](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot) | [Mapping summary](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage_summary.txt)
+```c
+if (bzf->strm.avail_out < BZ_MAX_UNUSED)
+```
+
+- A possible improvement is to introduce larger or less-compressible seed inputs to increase the likelihood of producing compressed output during `BZ2_bzWrite`, rather than only during compression finalization. This improvement remains untested.
+- Uncovered paths are potential targets for additional testing. Not observed does not necessarily mean unreachable.
+- Since GCC and LLVM may produce different control-flow structures, the CFG coverage mapping is inferred from source-level evidence rather than directly measured at the LLVM level.
+
+**Artifacts:** [Full PDF](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.pdf) | [SVG](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.svg) | [DOT](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot) | [Mapping summary](Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage_summary.txt) | [LCOV source coverage](Compression-BZ2_bzWrite/Task3-Coverage/web/compression/bzip2.c.gcov.html)
 
 **Graph rendering commands:**
 
@@ -313,3 +353,45 @@ dot -Tpdf Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.dot \
 *Pending teammate's decompression coverage results and annotated CFG.*
 
 ---
+
+## Comparative Analysis and Key Findings
+
+### Compression vs. Decompression
+
+| Metric | Compression | Decompression |
+|---|---:|---:|
+| Target function | `BZ2_bzWrite` | `uncompressStream` |
+| Fuzzing duration | 25 hours | TBD |
+| Initial seeds | 4 | TBD |
+| Total executions | 25,105,223 | TBD |
+| Average executions/sec | 278.95 | TBD |
+| Final corpus size | 956 | TBD |
+| Saved crashes | 0 | TBD |
+| Saved hangs | 0 | TBD |
+| AFL++ bitmap density | 29.53% | TBD |
+| Stability | 100% | TBD |
+| Overall source-line coverage | 43.6% | TBD |
+| Overall function coverage | 44.3% | TBD |
+| Target function line coverage | 61.5% | TBD |
+| Executed functions in call graph | 47 / 106 | TBD |
+| Inferred CFG node coverage | 37.0% | TBD |
+| Inferred CFG edge coverage | 23.75% | TBD |
+
+### Notable Comparative Observations
+
+<!-- Complete after the decompression results are finalized. -->
+
+- **Seed selection:** Compare the initial inputs and their suitability for each functionality.
+- **Fuzzing effectiveness:** Compare execution speed, corpus growth, coverage discoveries, and stability.
+- **Crashes and hangs:** Compare observed failures and investigate their root causes, if any.
+- **Source coverage:** Explain differences in overall and target-function coverage.
+- **Call graph coverage:** Identify shared functions and functions exercised exclusively by each campaign.
+- **CFG coverage:** Identify important uncovered branches in both target functions.
+
+### Limitations and Possible Improvements
+
+- Coverage-guided fuzzing does not guarantee complete path coverage.
+- No saved crashes or hangs does not establish that the program is bug-free.
+- LLVM CFG coverage was inferred from GCC source-level coverage rather than directly measured.
+- For compression, larger or less-compressible inputs could be investigated to exercise the uncovered `fwrite()` path in `BZ2_bzWrite`.
+- **Decompression-specific improvements:** TBD.
