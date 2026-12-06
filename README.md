@@ -56,37 +56,59 @@ dot -Tpdf BZ2_bzWrite_CFG_labeled.dot -o BZ2_bzWrite_CFG_labeled.pdf
 *Pending teammate's final graph.*
 
 ---
+
 ## Task 2 — AFL++ Fuzzing
 
 ### Compression
 
 We fuzzed the bzip2 compression path using AFL++ for 25 hours.
 
+**Initial Seed Corpus:**
+
+| Seed file | Size | Input characteristic |
+|---|---:|---|
+| [text.txt](Compression-BZ2_bzWrite/Task2-Fuzzing/campaign_seeds/text.txt) | 56 bytes | Ordinary text |
+| [repeated.txt](Compression-BZ2_bzWrite/Task2-Fuzzing/campaign_seeds/repeated.txt) | 33 bytes | Repeated patterns |
+| [mixed.txt](Compression-BZ2_bzWrite/Task2-Fuzzing/campaign_seeds/mixed.txt) | 42 bytes | Letters, numbers, punctuation |
+| [binary.bin](Compression-BZ2_bzWrite/Task2-Fuzzing/campaign_seeds/binary.bin) | 256 bytes | Binary data |
+
+Four diverse seeds were selected to provide different starting points for coverage-guided mutation.
+
+**AFL++ Dashboard:**
+
 ![Final AFL++ Compression Dashboard](Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png)
+
+**Campaign Results:**
 
 | Campaign metric | Result |
 |---|---:|
 | Duration | 25 hours |
 | Total executions | 25,105,223 |
-| Saved corpus inputs | 956 |
+| Average executions per second | 278.95 |
+| Initial seeds | 4 |
+| Newly discovered corpus inputs | 952 |
+| Final corpus count | 956 |
 | Completed cycles | 113 |
+| Bitmap coverage | 29.53% |
+| Stability | 100% |
 | Saved crashes | 0 |
 | Saved hangs | 0 |
 
-**Notable observations:**
+**Campaign Output Directories:**
 
-- AFL++ completed **25,105,223 executions** and retained **956 corpus inputs**.
-- The campaign completed **113 cycles** with **100% reported stability**.
-- **No crashes or hangs were saved** during the 25-hour campaign. This does not establish that the program is bug-free.
+| Directory | Result |
+|---|---|
+| `queue/` | 956 saved test inputs |
+| `crashes/` | 0 saved crashes |
+| `hangs/` | 0 saved hangs |
 
-**Original AFL++ command:**
+The complete output directories are preserved in the original campaign archive.
 
-```bash
-afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
-```
+**Compression fuzzer_stats:**
 
+<details>
+<summary>Show original fuzzer_stats file</summary>
 
-**Compression fuzzer_stats file:**
 ```text
 start_time        : 1795180216
 last_update       : 1795270216
@@ -141,16 +163,31 @@ command_line      : afl-fuzz -i campaign_seeds -o official_results -V 90000 -- .
 
 </details>
 
+**Notable observations:**
+
+- The initial corpus grew from **4 seeds to 956 retained inputs**, demonstrating AFL++'s ability to discover interesting execution behavior through coverage-guided mutation.
+- The campaign completed **113 cycles** with **100% reported stability**, indicating consistent instrumentation feedback.
+- AFL++ achieved **29.53% bitmap coverage**, which measures instrumentation coverage rather than source-line coverage.
+- No new interesting inputs were discovered during approximately the final 3 hours and 55 minutes, suggesting that discoveries had slowed down.
+- **No crashes or hangs were saved**, despite 281,304 timeout events. This does not establish that the program is bug-free.
+- The 956 retained corpus inputs were reused for source-based coverage analysis in Task 3.
+
+**Original AFL++ command:**
+
+```bash
+afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
+```
+
 **Artifacts:**
 
+- [Initial seed files](Compression-BZ2_bzWrite/Task2-Fuzzing/campaign_seeds/)
 - [Final AFL++ dashboard](Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png)
 - [Original fuzzer_stats](Compression-BZ2_bzWrite/Task2-Fuzzing/fuzzer_stats)
 - [Fuzzing progress data](Compression-BZ2_bzWrite/Task2-Fuzzing/plot_data)
 - [Recorded command](Compression-BZ2_bzWrite/Task2-Fuzzing/cmdline)
-- [Full campaign archive](Compression-BZ2_bzWrite/Task2-Fuzzing/compression_25h_results.tar.gz)
+- [Full campaign archive — queue, crashes, hangs and other output files](Compression-BZ2_bzWrite/Task2-Fuzzing/compression_25h_results.tar.gz)
 - [Run details](Compression-BZ2_bzWrite/Task2-Fuzzing/run_details.txt)
 
-The 956 saved corpus inputs were reused for the source-coverage replay in Task 3. No crashes or hangs were saved by AFL++ during this campaign.
 
 ### Decompression
 
