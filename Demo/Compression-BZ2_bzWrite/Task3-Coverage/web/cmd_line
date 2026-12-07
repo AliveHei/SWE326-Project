@@ -1,0 +1,1 @@
+genhtml --prefix /home/abdulmajeed/SWE326/task3/compression --legend --function-coverage --ignore-errors source coverage_results/lcov/trace.lcov_total --output-directory coverage_results/web

@@ -1,0 +1,64 @@
+DECOMPRESSION FUZZING CAMPAIGN - uncompressStream
+==============================================================
+
+Machine : AMD Ryzen AI 7 350 w/ Radeon 860M (16 threads), 7.3 GiB RAM (WSL2)
+OS      : Windows 11 + WSL2 Ubuntu 24.04.3 LTS, kernel 6.6.87.2-microsoft-standard-WSL2
+Fuzzer  : AFL++ 4.09c (afl-fuzz), compiler afl-clang-fast (clang 18), AddressSanitizer
+
+Build
+  AFL_USE_ASAN=1 afl-clang-fast -g -O1 -w -o bzip2-asan bzip2.c
+
+Environment
+  echo core | sudo tee /proc/sys/kernel/core_pattern
+  export ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:symbolize=0
+  (leaks disabled: the trycat path in uncompressStream never calls BZ2_bzReadClose,
+   so LeakSanitizer would flag every non-bzip2 input as a "crash")
+
+Seeds (seeds/, 5 files, each decompresses to < 5000 bytes)
+  hello.bz2        "hello world\n"            (bzip2 -9)
+  repeat_A.bz2     4000 x 'A'                 (bzip2 -1, long runs -> RLE paths)
+  text.bz2         first 3000 bytes of bzip2.c
+  multistream.bz2  hello.bz2 + text.bz2 concatenated (2 streams -> outer loop)
+  not_bzip2.txt    plain text (bad magic -> trycat path with -f)
+
+Fuzz command (program configuration: -d decompress, -c to stdout, -f force)
+  Session 1:  AFL_SKIP_CPUFREQ=1 afl-fuzz -i seeds -o out -- ./bzip2-asan -d -c -f @@
+  Session 2:  AFL_SKIP_CPUFREQ=1 afl-fuzz -i -     -o out -- ./bzip2-asan -d -c -f @@   (resume)
+  Options: defaults (power schedule FAST, auto timeout, -m none implied for ASan)
+
+Timeline
+  Session 1  run time 10 h 31 m, interrupted by a forced Windows Update restart
+  Session 2  resumed with -i - (queue and run-time carried over)
+  Stop       total run time 1 day 0 h 05 m (stats file: 24 h 08 m 51 s)
+
+Results
+  Executions        116,713,924   (48,224,893 session 1 + 68,489,031 session 2)
+  Exec speed        ~1,300-1,400 /s
+  Corpus (queue)    475 inputs (from 5 seeds)
+  Bitmap coverage   18.66 %  (472 / 2529 edges) - plateau from ~10 h onward
+  Cycles / stab.    453 / 100 %
+  Saved crashes     67 = 40 (crashes.2026-12-06-06:46:35, session 1) + 27 (crashes, session 2)
+  Hangs             0 (52 timeouts, none saved)
+
+Crash analysis (all 67 replayed with ASan)
+  65  stack-buffer-overflow of obuf[5000] (line 5420), written in unRLE_obuf_to_output_FAST
+      at bzip2.c:3970 (25), 4034 (31), 4045 (9)
+      ROOT CAUSE: line 5444  BZ2_bzRead(&bzerr, bzf, obuf, 6000)  - asks for 6000 bytes
+      into a 5000-byte buffer (testStream line 5555 correctly passes 5000).
+      FIX: pass 5000 / sizeof(obuf).
+   2  heap-buffer-overflow READ 4 bytes before the 3.6 MB tt[] array at bzip2.c:3369
+      in BZ2_decompress (s->tt[s->cftab[uc]] |= ...). Original bzip2 1.0.2 bug: no range
+      check on unzftab/cftab from the compressed block (bzip2 1.0.6 added the checks).
+      Example: crashes.2026-12-06-06:46:35/id:000028...
+
+Source-based coverage (afl-cov, gcov build, 475 queue inputs)
+  Whole program : lines 808/2744 (29.4%), functions 32/106 (30.2%), branches 716/2581 (27.7%)
+  uncompressStream : lines 48/68 (70.6%), branches 36/71
+  BZ2_bzWrite      : 0/25 lines (compression function, not reached by decompression)
+
+Graph coverage (basic-block counter build, same 475 inputs)
+  uncompressStream : basic blocks 49/80 (61.2%), CFG edges 54/109 (49.5%)
+
+Seed experiment (1 h each, -V 3600, decompression)
+  seed_one   (single file "a")   : 4.69M execs, corpus 451, 416/2529 edges, 16.45 %, 20 crashes (2,649 total)
+  seed_valid (7 valid .bz2)      : 4.22M execs, corpus 413, 471/2529 edges, 18.62 %, 35 crashes (17.5k total)

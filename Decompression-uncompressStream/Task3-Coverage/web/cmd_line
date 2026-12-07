@@ -1,0 +1,1 @@
+genhtml --legend --branch-coverage --title 'decompression - uncompressStream' -o /home/alivehei/decomp/out/cov/web_legend lcov/trace.lcov_info_final
