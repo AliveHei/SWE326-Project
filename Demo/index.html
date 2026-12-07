@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>SWE326 Project - Fuzzing bzip2</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 950px; margin: 30px auto; padding: 0 15px; line-height: 1.5; }
+  pre { background: #f2f2f2; padding: 10px; overflow-x: auto; }
+  table { border-collapse: collapse; margin: 10px 0; }
+  th, td { border: 1px solid #999; padding: 4px 10px; text-align: left; }
+  th { background: #eee; }
+  h2 { margin-top: 40px; border-bottom: 1px solid #ccc; }
+  img { max-width: 100%; border: 1px solid #ccc; }
+  @media print { pre { white-space: pre-wrap; word-break: break-word; overflow: visible; } img { page-break-inside: avoid; max-height: 23cm; width: auto; max-width: 100%; } }
+</style>
+</head>
+<body>
+
+<h1>SWE326 Project - Fuzzing bzip2 with AFL++</h1>
+<p>
+Compression (<code>BZ2_bzWrite</code>, line 4366)<br>
+Decompression (<code>uncompressStream</code>, line 5416)
+</p>
+
+<p>Contents:
+<a href="#demo">Live demo commands</a> |
+<a href="#setup">Setup</a> |
+<a href="#task1">Task 1</a> |
+<a href="#task2">Task 2</a> |
+<a href="#crashes">Crashes</a> |
+<a href="#seeds">Seed experiment</a> |
+<a href="#task3">Task 3</a> |
+<a href="#task4">Task 4</a> |
+<a href="#conclusions">Conclusions</a>
+</p>
+
+
+<h2 id="demo">Live demo commands</h2>
+<p>The four things we must do live in the demo. Everything runs in WSL (Ubuntu): open it from Windows with <code>wsl</code>.</p>
+
+<h3>1. Show the fuzzing artifact pack (Task 2)</h3>
+<pre>
+cd ~/decomp
+ls out/default                         # queue, crashes, hangs, fuzzer_stats, plot_data, cmdline ...
+ls seeds                               # the initial seed corpus
+cat out/default/cmdline                # the command line used
+cat out/default/fuzzer_stats           # final statistics
+ls out/default/queue | wc -l           # 475 test cases kept
+ls out/default/crashes* | grep -c id   # 67 crash files
+ls out/default/hangs                   # no hangs
+</pre>
+<p>The same pack is archived in <code>Task2-Fuzzing/decompression_24h_results.tar.gz</code>.</p>
+
+<h3>2. Run the fuzzer briefly to show it works</h3>
+<pre>
+echo core | sudo tee /proc/sys/kernel/core_pattern     # only needed after a restart
+export ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:symbolize=0
+rm -rf out_demo                                        # fresh output folder (the real results in out/ are not touched)
+AFL_SKIP_CPUFREQ=1 afl-fuzz -V 60 -i seeds -o out_demo -- ./bzip2-asan -d -c -f @@
+</pre>
+<p><code>-V 60</code> stops it after 60 seconds (or press Ctrl+C). Crashes usually appear within the first few seconds.</p>
+
+<h3>3. Execute a test case found by the fuzzer</h3>
+<pre>
+export ASAN_OPTIONS=detect_leaks=0:symbolize=1
+./bzip2-asan -d -c -f out/default/crashes/id:000000* > /dev/null
+</pre>
+<p>ASan reports the stack-buffer-overflow of <code>obuf</code> coming from line 5444 (see <a href="#crashes">Crashes</a>).</p>
+
+<h3>4. Open the afl-cov HTML report (Task 3)</h3>
+<pre>
+explorer.exe "$(wslpath -w "/mnt/c/Study/KFUPM/Terms/Term 261/SWE326/Project/Demo/Decompression-uncompressStream/Task3-Coverage/web/index.html")"
+explorer.exe "$(wslpath -w "/mnt/c/Study/KFUPM/Terms/Term 261/SWE326/Project/Demo/Compression-BZ2_bzWrite/Task3-Coverage/web/index.html")"
+</pre>
+<p>Or click: <a href="Decompression-uncompressStream/Task3-Coverage/web/index.html">decompression report</a> |
+<a href="Compression-BZ2_bzWrite/Task3-Coverage/web/index.html">compression report</a>.
+In the report click <b>bzip2.c</b> to see the coloured lines.</p>
+
+<h2 id="setup">Setup</h2>
+<p>We fuzzed compression on Linux with AFL++ 4.33c, and decompression on Windows 11 with WSL2 (Ubuntu 24.04) and AFL++ 4.09c.</p>
+<pre>
+sudo apt install -y afl++ clang llvm graphviz lcov gcc tmux bzip2
+git clone https://github.com/vanhauser-thc/afl-cov ~/afl-cov
+
+# needed before fuzzing (and again after every restart)
+echo core | sudo tee /proc/sys/kernel/core_pattern
+export AFL_SKIP_CPUFREQ=1
+</pre>
+
+
+<h2 id="task1">Task 1 - Call graph and CFG</h2>
+<p>We turned bzip2.c into LLVM IR and used <code>opt</code> to make the graphs, then <code>dot</code> to turn them into PDFs.</p>
+<pre>
+clang -S -emit-llvm -g -O0 -w -fno-discard-value-names -Xclang -disable-O0-optnone bzip2.c -o bzip2.ll
+
+opt -passes=dot-callgraph -disable-output bzip2.ll
+opt -passes=dot-cfg -cfg-func-name=BZ2_bzWrite -disable-output bzip2.ll        # compression
+opt -passes=dot-cfg -cfg-func-name=uncompressStream -disable-output bzip2.ll   # decompression
+
+dot -Tpdf bzip2.ll.callgraph.dot -o callgraph.pdf
+</pre>
+<p>For uncompressStream we also added the C line numbers to each block with a small Python script (<code>cfg_tools.py</code>).</p>
+<p><a href="Shared/Task1-Program-CallGraph/callgraph.pdf"><img src="images/t1_callgraph.png" alt="Call graph of the whole program (each box is a function, each arrow is a call)"></a><br><i>Call graph of the whole program (each box is a function, each arrow is a call)</i></p>
+<p><a href="Compression-BZ2_bzWrite/Task1-CFG/BZ2_bzWrite_CFG_labeled.pdf"><img src="images/t1_bzwrite_cfg.png" alt="CFG of BZ2_bzWrite (compression)"></a><br><i>CFG of BZ2_bzWrite (compression)</i></p>
+<p><a href="Decompression-uncompressStream/Task1-CFG/uncompressStream_CFG_labeled.pdf"><img src="images/t1_uncompressstream_cfg.png" alt="CFG of uncompressStream (decompression) - 80 basic blocks, 109 edges, C line numbers in each block"></a><br><i>CFG of uncompressStream (decompression) - 80 basic blocks, 109 edges, C line numbers in each block</i></p>
+
+
+<h2 id="task2">Task 2 - Fuzzing</h2>
+
+<h3>Compression</h3>
+<pre>
+afl-clang-fast -O0 -g bzip2.c -o bzip2_afl
+
+# seeds in campaign_seeds/: binary.bin, mixed.txt, repeated.txt, text.txt
+afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
+</pre>
+
+<h3>Decompression</h3>
+<p>Built with AddressSanitizer (ASan) so memory bugs crash the program. Without it, bzip2's own signal handler would hide the crashes.</p>
+<pre>
+AFL_USE_ASAN=1 afl-clang-fast -g -O1 -w -o bzip2-asan bzip2.c
+
+# seeds (small .bz2 files + one non-bzip2 file)
+printf 'hello world\n' > hello.txt && bzip2 -9 -c hello.txt > seeds/hello.bz2
+head -c 4000 /dev/zero | tr '\0' 'A' > a.txt && bzip2 -1 -c a.txt > seeds/repeat_A.bz2
+head -c 3000 bzip2.c > text.txt && bzip2 -c text.txt > seeds/text.bz2
+cat seeds/hello.bz2 seeds/text.bz2 > seeds/multistream.bz2
+printf 'not a bzip2 file\n' > seeds/not_bzip2.txt
+
+export ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:symbolize=0
+
+tmux new -s fuzz
+afl-fuzz -i seeds -o out -- ./bzip2-asan -d -c -f @@
+
+</pre>
+
+<h3>Resuming after the restart</h3>
+<p>Windows Update restarted the PC and stopped the fuzzer at 10 h 31 m.
+Nothing in <code>out/</code> was lost, so we continued the same campaign instead of starting over:</p>
+<pre>
+wsl                                                  # open Ubuntu again
+
+# the restart reset this setting, and AFL++ refuses to start without it
+echo core | sudo tee /proc/sys/kernel/core_pattern
+
+# back up session 1 before touching anything
+cp -r ~/decomp/out ~/decomp/out_backup_10h
+
+cd ~/decomp
+tmux new -s decomp                                   # new tmux session
+export ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:symbolize=0
+
+# -i -  = resume from out/ (keep the queue and run time) instead of reading seeds/
+AFL_SKIP_CPUFREQ=1 afl-fuzz -i - -o out -- ./bzip2-asan -d -c -f @@
+</pre>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/session2_resumed_10h33m.png"><img src="Decompression-uncompressStream/Task2-Fuzzing/screenshots/session2_resumed_10h33m.png" alt="AFL++ screen 2 minutes after resuming"></a><br>
+<i>AFL++ about 2 minutes after resuming. The run time continued from 10 h 31 m (now 10 h 33 m), the 452 queue inputs were kept, and coverage was back at 18.66% straight away. The counters that restart are total execs (194k) and saved crashes (13 already, all the same bug again).</i></p>
+<p>The second session continued the campaign to a total run time of 24 h 08 m.</p>
+
+<h3>Results</h3>
+<table>
+  <tr><th></th><th>Compression</th><th>Decompression</th></tr>
+  <tr><td>Run time</td><td>25 h</td><td>24 h 08 m</td></tr>
+  <tr><td>Executions</td><td>25,105,223</td><td>116,713,924</td></tr>
+  <tr><td>Speed</td><td>~279 /s</td><td>~1,350 /s</td></tr>
+  <tr><td>Corpus</td><td>956</td><td>475</td></tr>
+  <tr><td>Bitmap coverage</td><td>29.53%</td><td>18.66%</td></tr>
+  <tr><td>Crashes</td><td>0</td><td>67</td></tr>
+  <tr><td>Hangs</td><td>0</td><td>0</td></tr>
+</table>
+<p>When we resumed with <code>-i -</code>, AFL++ moved the old crashes to a folder called <code>crashes.2026-12-06-06:46:35</code>.
+That is why the screen showed fewer crashes after the restart. The total is 40 + 27 = 67.</p>
+
+<h3>fuzzer_stats</h3>
+<p>AFL++ writes this file in the output folder and keeps it updated while it runs. These are the final versions.</p>
+
+<p><b>Compression</b> - started with:</p>
+<pre>
+afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
+</pre>
+<pre>
+$ cat official_results/default/fuzzer_stats
+start_time        : 1795180216
+last_update       : 1795270216
+run_time          : 90000
+fuzzer_pid        : 151988
+cycles_done       : 113
+cycles_wo_finds   : 14
+time_wo_finds     : 27399
+fuzz_time         : 84512
+calibration_time  : 25
+cmplog_time       : 0
+sync_time         : 0
+trim_time         : 5462
+execs_done        : 25105223
+execs_per_sec     : 278.95
+execs_ps_last_min : 238.10
+corpus_count      : 956
+corpus_favored    : 11
+corpus_found      : 952
+corpus_imported   : 0
+corpus_variable   : 0
+max_depth         : 14
+cur_item          : 641
+pending_favs      : 0
+pending_total     : 0
+stability         : 100.00%
+bitmap_cvg        : 29.53%
+saved_crashes     : 0
+saved_hangs       : 0
+total_tmout       : 281304
+last_find         : 1795256116
+last_crash        : 0
+last_hang         : 0
+execs_since_crash : 25105223
+exec_timeout      : 20
+slowest_exec_ms   : 0
+peak_rss_mb       : 0
+cpu_affinity      : 0
+edges_found       : 583
+total_edges       : 1974
+var_byte_count    : 0
+havoc_expansion   : 5
+auto_dict_entries : 0
+testcache_size    : 13680931
+testcache_count   : 956
+testcache_evict   : 0
+afl_banner        : ./bzip2_afl
+afl_version       : ++4.33c
+target_mode       : shmem_testcase default
+command_line      : afl-fuzz -i campaign_seeds -o official_results -V 90000 -- ./bzip2_afl -z -c
+</pre>
+
+<p><b>Decompression</b> - started with, then resumed after the restart with:</p>
+<pre>
+afl-fuzz -i seeds -o out -- ./bzip2-asan -d -c -f @@     # session 1
+afl-fuzz -i - -o out -- ./bzip2-asan -d -c -f @@         # session 2 (resume)
+</pre>
+<pre>
+$ cat out/default/fuzzer_stats
+start_time        : 1796490935
+last_update       : 1796577867
+run_time          : 86931
+fuzzer_pid        : 640
+cycles_done       : 453
+cycles_wo_finds   : 0
+time_wo_finds     : 8938
+execs_done        : 68489031
+execs_per_sec     : 787.85
+execs_ps_last_min : 1406.31
+corpus_count      : 475
+corpus_favored    : 79
+corpus_found      : 23
+corpus_imported   : 0
+corpus_variable   : 0
+max_depth         : 4
+cur_item          : 206
+pending_favs      : 0
+pending_total     : 8
+stability         : 100.00%
+bitmap_cvg        : 18.66%
+saved_crashes     : 27
+saved_hangs       : 0
+last_find         : 1796577787
+last_crash        : 1796573443
+last_hang         : 0
+execs_since_crash : 6148755
+exec_timeout      : 20
+slowest_exec_ms   : 0
+peak_rss_mb       : 10
+cpu_affinity      : 0
+edges_found       : 472
+total_edges       : 2529
+var_byte_count    : 0
+havoc_expansion   : 5
+auto_dict_entries : 0
+testcache_size    : 3157468
+testcache_count   : 475
+testcache_evict   : 0
+afl_banner        : ./bzip2-asan
+afl_version       : ++4.09c
+target_mode       : shmem_testcase default
+command_line      : afl-fuzz -i - -o out -- ./bzip2-asan -d -c -f @@
+</pre>
+<p>This file is from session 2, so <code>command_line</code> shows the resume command, and <code>execs_done</code> (68.5M) and <code>saved_crashes</code> (27) count session 2 only.
+<code>run_time</code> and <code>edges_found</code> carry over. Session 1 added 48.2M executions and 40 crashes
+(<a href="Decompression-uncompressStream/Task2-Fuzzing/fuzzer_stats_session1_10h31m">session 1 fuzzer_stats</a>).</p>
+
+<p>The most important lines:</p>
+<table>
+  <tr><th>Line</th><th>Meaning</th><th>Compression</th><th>Decompression</th></tr>
+  <tr><td>run_time</td><td>seconds fuzzed</td><td>90000 (25 h)</td><td>86931 (24 h 08 m)</td></tr>
+  <tr><td>execs_done</td><td>inputs run</td><td>25,105,223</td><td>68,489,031 (+48,224,893 in session 1)</td></tr>
+  <tr><td>execs_per_sec</td><td>average speed</td><td>278.95</td><td>787.85 - misleading: AFL++ divides session-2 execs by the total run time. Real speed: 116.7M / 86,931 s = ~1,343 (last minute: 1,406)</td></tr>
+  <tr><td>corpus_count</td><td>inputs kept in the queue</td><td>956</td><td>475</td></tr>
+  <tr><td>edges_found / total_edges</td><td>branches reached</td><td>583 / 1974</td><td>472 / 2529</td></tr>
+  <tr><td>bitmap_cvg</td><td>edges_found / total_edges</td><td>29.53%</td><td>18.66%</td></tr>
+  <tr><td>stability</td><td>same input gives same path</td><td>100%</td><td>100%</td></tr>
+  <tr><td>saved_crashes</td><td>crash files saved</td><td>0</td><td>27 (+40 in session 1)</td></tr>
+  <tr><td>saved_hangs</td><td>hang files saved</td><td>0</td><td>0</td></tr>
+</table>
+
+<h3>AFL++ screens</h3>
+<p><a href="Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png"><img src="Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png" alt="Compression - final AFL++ screen after 25 hours (0 crashes)"></a><br><i>Compression - final AFL++ screen after 25 hours (0 crashes)</i></p>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/final_afl_stopped_1d0h06m.png"><img src="Decompression-uncompressStream/Task2-Fuzzing/screenshots/final_afl_stopped_1d0h06m.png" alt="Decompression - final AFL++ screen when it was stopped (1 day 0 h 06 m)"></a><br><i>Decompression - final AFL++ screen when it was stopped (1 day 0 h 06 m)</i></p>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/session1_7h22m.png"><img src="Decompression-uncompressStream/Task2-Fuzzing/screenshots/session1_7h22m.png" alt="Decompression - session 1 at 7 h 22 m (before the restart)"></a><br><i>Decompression - session 1 at 7 h 22 m (before the restart)</i></p>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/summary_terminal.png"><img src="Decompression-uncompressStream/Task2-Fuzzing/screenshots/summary_terminal.png" alt="Decompression - campaign summary"></a><br><i>Decompression - summary of the whole campaign (summary.sh)</i></p>
+<p>Files: Compression: <a href="Compression-BZ2_bzWrite/Task2-Fuzzing/final_afl_dashboard.png">screenshot</a>,
+<a href="Compression-BZ2_bzWrite/Task2-Fuzzing/fuzzer_stats">fuzzer_stats</a>,
+<a href="Compression-BZ2_bzWrite/Task2-Fuzzing/compression_25h_results.tar.gz">results archive</a></p>
+<p>Decompression: <a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/final_afl_24h.png">final screenshot</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/session1_7h22m.png">7h screenshot</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/session2_resumed_10h33m.png">after resume</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/fuzzer_stats">fuzzer_stats</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/plot_data">plot_data</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/campaign_info.txt">campaign_info.txt</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/decompression_24h_results.tar.gz">results archive</a></p>
+
+
+<h2 id="crashes">Crashes (decompression)</h2>
+<p>We ran every crash file again with ASan to see where it crashes:</p>
+<pre>
+export ASAN_OPTIONS=detect_leaks=0:symbolize=1
+for f in out/default/crashes*/id*; do
+  ./bzip2-asan -d -c -f "$f" 2>&1 >/dev/null | grep -m1 SUMMARY
+done | sort | uniq -c
+</pre>
+<table>
+  <tr><th>Count</th><th>Type</th><th>Cause</th></tr>
+  <tr><td>65</td><td>stack-buffer-overflow</td>
+      <td>Line 5444: <code>BZ2_bzRead(&amp;bzerr, bzf, obuf, 6000)</code>. <code>obuf</code> is only 5000 bytes.
+          Fix: use 5000 (like <code>testStream</code> does on line 5555).</td></tr>
+  <tr><td>2</td><td>heap-buffer-overflow</td>
+      <td>Line 3369 in <code>BZ2_decompress</code>. A bug in the original bzip2 1.0.2: the block data is not range-checked. Newer versions (1.0.6) fixed it.</td></tr>
+</table>
+<p><a href="images/terminal_summary.png"><img src="images/terminal_summary.png" alt="All 67 crashes grouped by location"></a><br><i>All 67 crashes grouped by where they crash</i></p>
+<h3>Replaying the stack overflow (line 5444)</h3>
+<pre>
+wsl
+cd ~/decomp
+export ASAN_OPTIONS=detect_leaks=0:symbolize=1
+./bzip2-asan -d -c -f out/default/crashes/id:000000*
+</pre>
+<p><a href="images/asan_stack_overflow.png"><img src="images/asan_stack_overflow.png" alt="ASan report: stack-buffer-overflow of obuf"></a><br>
+<i>ASan report: <code>stack-buffer-overflow</code>, WRITE of size 1. The call stack goes through <code>uncompressStream</code> line 5444,
+and the overflowed variable is <code>obuf</code> (line 5420) at offset 5096, just past its 5000 bytes.</i></p>
+
+<h3>Replaying the heap overflow (line 3369)</h3>
+<pre>
+./bzip2-asan -d -c -f out/default/crashes.2026-12-06-06:46:35/id:000028* > /dev/null
+sed -n '3369p' bzip2.c
+</pre>
+<p><a href="images/asan_heap_overflow.png"><img src="images/asan_heap_overflow.png" alt="ASan report: heap-buffer-overflow at line 3369"></a><br>
+<i>ASan report: <code>heap-buffer-overflow</code>, READ of size 4 at line 3369, 4 bytes before the 3,600,000-byte <code>tt</code> array
+(allocated at line 3051). The last line shows the code: <code>s-&gt;tt[s-&gt;cftab[uc]] |= (i &lt;&lt; 8);</code></i></p>
+<p>Compression had no crashes because the planted bug is only in the decompression code.</p>
+
+
+<h2 id="seeds">Seed experiment (decompression)</h2>
+<p>We ran two 1-hour campaigns at the same time: one with a single file containing "a", and one with 7 valid .bz2 files.</p>
+<pre>
+tmux new -d -s seed_one   "afl-fuzz -V 3600 -i seeds_one   -o out_seed_one   -- ./bzip2-asan -d -c -f @@"
+tmux new -d -s seed_valid "afl-fuzz -V 3600 -i seeds_valid -o out_seed_valid -- ./bzip2-asan -d -c -f @@"
+</pre>
+<table>
+  <tr><th>Seeds</th><th>Executions</th><th>Edges</th><th>Coverage</th><th>Saved crashes</th></tr>
+  <tr><td>1 file "a"</td><td>4.69 M</td><td>416</td><td>16.45%</td><td>20</td></tr>
+  <tr><td>7 valid .bz2</td><td>4.22 M</td><td>471</td><td>18.62%</td><td>35</td></tr>
+</table>
+<p>With valid seeds, 1 hour got almost the same coverage as the 24-hour run (471 vs 472 edges). Starting from "a", AFL++ still found the bug, but it covered less.</p>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/seed_one_1h_final.png"><img src="Decompression-uncompressStream/Task2-Fuzzing/screenshots/seed_one_1h_final.png" alt="seed_one (single file "a") - AFL++ screen after 1 hour: 16.45%, 20 saved crashes"></a><br><i>seed_one (single file "a") - AFL++ screen after 1 hour: 16.45%, 20 saved crashes</i></p>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/seed_valid_1h_final.png"><img src="Decompression-uncompressStream/Task2-Fuzzing/screenshots/seed_valid_1h_final.png" alt="seed_valid - AFL++ screen after 1 hour"></a><br><i>seed_valid (7 valid .bz2 files) - AFL++ screen after 1 hour: 18.62%, 35 saved crashes</i></p>
+<p><a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/seed_one_1h_final.png">seed_one screenshot</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/screenshots/seed_valid_1h_final.png">seed_valid screenshot</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/fuzzer_stats_seed_one_1h">seed_one stats</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/fuzzer_stats_seed_valid_1h">seed_valid stats</a>,
+<a href="Decompression-uncompressStream/Task2-Fuzzing/seed_experiment_1h_results.tar.gz">archive</a></p>
+
+
+<h2 id="task3">Task 3 - Code coverage (afl-cov)</h2>
+<p>We built a second copy with gcov. afl-cov ran every input AFL++ saved through it and made an HTML report.</p>
+<pre>
+# Compression
+gcc -O0 -g --coverage bzip2.c -o bzip2_cov
+python3 ~/SWE326/tools/afl-cov-fast/afl-cov-fast.py -m gcc -c "$PWD" \
+  -d "$HOME/SWE326/task2/compression/official_results/default" \
+  -o "$PWD/coverage_results" -e "$PWD/bzip2_cov -z -c" -l INFO
+genhtml --prefix "$PWD" --legend --function-coverage --ignore-errors source \
+  coverage_results/lcov/trace.lcov_total --output-directory coverage_results/web
+
+# Decompression
+gcc -fprofile-arcs -ftest-coverage -g -O0 -w -o bzip2-cov bzip2.c
+~/afl-cov/afl-cov -d ~/decomp/out -e "./bzip2-cov -d -c -f AFL_FILE" \
+  -c ~/decomp-cov --enable-branch-coverage --overwrite
+cd ~/decomp/out/cov
+genhtml --legend --branch-coverage --title 'decompression - uncompressStream' \
+  -o web_legend lcov/trace.lcov_info_final
+</pre>
+<table>
+  <tr><th></th><th>Compression</th><th>Decompression</th></tr>
+  <tr><td>Lines</td><td>1198 / 2747 (43.6%)</td><td>808 / 2744 (29.4%)</td></tr>
+  <tr><td>Functions</td><td>47 / 106 (44.3%)</td><td>32 / 106 (30.2%)</td></tr>
+  <tr><td>Our function</td><td>BZ2_bzWrite 16 / 26 lines (61.5%)</td><td>uncompressStream 48 / 68 lines (70.6%)</td></tr>
+  <tr><td>The other function</td><td>uncompressStream 0%</td><td>BZ2_bzWrite 0%</td></tr>
+</table>
+<p>Reports: <a href="Compression-BZ2_bzWrite/Task3-Coverage/web/index.html">Compression</a> |
+<a href="Decompression-uncompressStream/Task3-Coverage/web/index.html">Decompression</a></p>
+<p>Go straight to the coloured source code: <a href="Compression-BZ2_bzWrite/Task3-Coverage/web/compression/bzip2.c.gcov.html#L4366">BZ2_bzWrite (line 4366)</a> | <a href="Decompression-uncompressStream/Task3-Coverage/web/decomp-cov/bzip2.c.gcov.html#L5416">uncompressStream (line 5416)</a></p>
+<h3>Coverage report screenshots</h3>
+<p><a href="images/comp_afl_cov_summary.png"><img src="images/comp_afl_cov_summary.png" alt="Compression - afl-cov summary"></a><br><i>Compression - afl-cov summary</i></p>
+<p><a href="images/dec_afl_cov_summary.png"><img src="images/dec_afl_cov_summary.png" alt="Decompression - afl-cov summary"></a><br><i>Decompression - afl-cov summary</i></p>
+<p><a href="images/comp_source_coverage.png"><img src="images/comp_source_coverage.png" alt="Compression - BZ2_bzWrite in the coverage report (blue = ran, red = never ran)"></a><br><i>Compression - BZ2_bzWrite in the coverage report (blue = ran, red = never ran)</i></p>
+<p><a href="images/dec_source_coverage.png"><img src="images/dec_source_coverage.png" alt="Decompression - uncompressStream in the coverage report (blue = ran, red = never ran)"></a><br><i>Decompression - uncompressStream in the coverage report (blue = ran, red = never ran)</i></p>
+
+<p>The lines of uncompressStream that never ran are all error handling: I/O errors, out of memory, config errors, panic, and closing the output file (we used <code>-c</code>, so the output file is never closed).
+Bad input cannot reach them.</p>
+
+
+<h2 id="task4">Task 4 - Coverage on the graphs</h2>
+<p>For the CFG, we added a small counter call at the start of each block in the LLVM IR.
+We then ran the 475 saved inputs through it. Green blocks ran, red blocks never ran.</p>
+<pre>
+python3 cfg_tools.py instrument bzip2.ll bzip2_bb.ll uncompressStream blocks.txt
+clang -O0 -g -w bzip2_bb.ll bbcov.c -o bzip2-bb
+
+for f in ~/decomp/out/default/queue/id*; do
+  BBCOV_OUT=hits.txt timeout 5 ./bzip2-bb -d -c -f "$f" > /dev/null 2>&1
+done
+
+python3 cfg_tools.py cfg .uncompressStream.dot bzip2.ll uncompressStream blocks.txt hits.txt cfg_labeled.dot cfg_coverage.dot "title"
+dot -Tpdf cfg_coverage.dot -o uncompressStream_CFG_coverage.pdf
+</pre>
+<p>Result: 49 / 80 blocks and 54 / 109 edges of uncompressStream were executed.
+This is lower than line coverage (48 / 68 lines). A line like 5440 counts as covered even if its <code>if</code> branch was never taken.</p>
+
+<p><a href="images/dec_cfg_coverage.png"><img src="images/dec_cfg_coverage.png" alt="uncompressStream CFG - green = executed, red = never executed"></a><br><i>uncompressStream CFG - green = executed, red = never executed</i></p>
+<p><a href="images/comp_cfg_coverage.png"><img src="images/comp_cfg_coverage.png" alt="BZ2_bzWrite CFG with coverage"></a><br><i>BZ2_bzWrite CFG with coverage</i></p>
+
+<p>The call graph is coloured using the function coverage from afl-cov. In the combined graph:
+10 functions were covered by both, 37 only by compression, 22 only by decompression, and 37 by neither.</p>
+<pre>
+python3 cfg_tools.py callgraph bzip2.ll.callgraph.dot trace.lcov_info_final callgraph_dec.dot "title" partner_compression_func.html callgraph_combined.dot
+dot -Tpdf callgraph_combined.dot -o callgraph_compression_vs_decompression.pdf
+</pre>
+<p><a href="images/comp_callgraph_coverage.png"><img src="images/comp_callgraph_coverage.png" alt="Call graph - compression coverage"></a><br><i>Call graph - compression coverage</i></p>
+<p><a href="images/dec_callgraph_coverage.png"><img src="images/dec_callgraph_coverage.png" alt="Call graph - decompression coverage"></a><br><i>Call graph - decompression coverage</i></p>
+<p><a href="images/callgraph_comp_vs_dec.png"><img src="images/callgraph_comp_vs_dec.png" alt="Call graph - compression vs decompression"></a><br><i>Call graph - compression vs decompression</i></p>
+<p>PDF versions:</p>
+<ul>
+  <li><a href="Compression-BZ2_bzWrite/Task4-Mapping/BZ2_bzWrite_CFG_coverage.pdf">BZ2_bzWrite CFG with coverage</a></li>
+  <li><a href="Decompression-uncompressStream/Task4-Mapping/uncompressStream_CFG_coverage.pdf">uncompressStream CFG with coverage</a></li>
+  <li><a href="Shared/Task4-Annotated-CallGraph-Compression/callgraph_compression_coverage_full.pdf">Call graph - compression coverage</a></li>
+  <li><a href="Shared/Task4-Annotated-CallGraph-Decompression/callgraph_decompression_coverage_full.pdf">Call graph - decompression coverage</a></li>
+  <li><a href="Shared/Task4-Compression-vs-Decompression/callgraph_compression_vs_decompression.pdf">Call graph - compression vs decompression</a></li>
+</ul>
+
+
+<h2 id="conclusions">Conclusions</h2>
+<ul>
+  <li>The planted bug is on line 5444 (6000 instead of 5000). It caused 65 of the 67 crashes.</li>
+  <li>The fuzzer also found a real bug from the original bzip2 1.0.2 (line 3369).</li>
+  <li>Compression got more coverage because any input is valid for it. Most decompression inputs are rejected early by the header and CRC checks.</li>
+  <li>Good seeds made a big difference: 1 hour with valid seeds matched the 24-hour coverage.</li>
+  <li>The code that was never covered is error handling. Fuzzing with input files can't trigger those errors.</li>
+</ul>
+
+</body>
+</html>
